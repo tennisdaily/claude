@@ -1,0 +1,42 @@
+name: Pages des articles et sitemap
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'   # toutes les 30 minutes environ
+  workflow_dispatch:          # bouton "Run workflow" pour publier tout de suite
+  push:
+    paths: ['article.html', 'site.js', 'scripts/**', '.github/workflows/sitemap.yml']
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: sitemap
+  cancel-in-progress: false
+
+jobs:
+  generer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/generate-site.js
+      - name: Enregistrer les changements et republier le site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A articles sitemap.xml
+          if git diff --cached --quiet; then
+            echo "Rien de nouveau."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Mise à jour des pages d'articles et du sitemap"
+          git pull --rebase
+          git push
+          # Un push fait par ce robot ne relance pas toujours GitHub Pages : on le demande.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "::warning::Republication GitHub Pages non déclenchée."
